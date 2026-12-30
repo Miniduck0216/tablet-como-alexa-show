@@ -4,7 +4,7 @@ const J = (s, d) => { try { return JSON.parse(s); } catch { return d; } };
 
 /* ---------- settings ---------- */
 const DEFAULTS = { city: null, unit: 'c', h24: null, chime: true, read: false, hide: false, muted: [], news: true, every: 60,
-  night: 'light', from: '22:30', to: '07:00', bright: 80, dnd: false, lists: { compra: [], tareas: [] }, setup: false };
+  night: 'light', from: '22:30', to: '07:00', bright: 80, color: 'auto', dnd: false, lists: { compra: [], tareas: [] }, setup: false };
 let S = Object.assign({}, DEFAULTS, J(localStorage.panel, {}));
 const save = () => { localStorage.panel = JSON.stringify(S); };
 
@@ -29,6 +29,7 @@ const P = {
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
   bell: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>', alarm: '<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M4 5l3-2.5M20 5l-3-2.5"/>',
   list: '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>', apps: '<rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/>',
+  chat: '<path d="M4 5h16v11h-8l-5 4v-4H4z"/>',
   gear: '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/>',
   back: '<path d="M15 5l-7 7 7 7"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   play: '<path d="M8 5l11 7-11 7z" fill="currentColor"/>', pause: '<path d="M8 5v14M16 5v14" stroke-width="3.4"/>',
@@ -74,32 +75,21 @@ function tick() {
     lastMin = key;
     for (const id of ['#clock', '#nclock']) fill($(id), t, ap && h('small', null, ap));
     $('#date').textContent = longDate(now);
-    drawScene(); renderStack(); checkNight();
+    paint(); renderStack(); checkNight();
     if (sheet && ['alarms', 'weather'].includes(sheet.name) && !document.activeElement.matches('input')) redraw();
   }
   document.querySelectorAll('[data-until]').forEach(e => { e.textContent = left(e.dataset.until - Date.now()); });
 }
 
-/* ---------- background: own photos, or a landscape painted for the hour ---------- */
-const SKY = [[0, '#0b1230', '#27335e', '#141b38'], [5.5, '#26305f', '#c9786a', '#1f2444'], [7.5, '#5b8fc7', '#f6c79b', '#2f4a63'], [11, '#3f8fd6', '#bfe1f2', '#275a62'],
-  [16.5, '#4a8fcb', '#f2dcb4', '#2b5359'], [19, '#4b3f80', '#f0835a', '#2c2448'], [20.5, '#1d2150', '#8b4f78', '#191a38'], [24, '#0b1230', '#27335e', '#141b38']];
-const mix = (a, b, k) => '#' + [1, 3, 5].map(i => Math.round(parseInt(a.substr(i, 2), 16) * (1 - k) + parseInt(b.substr(i, 2), 16) * k).toString(16).padStart(2, '0')).join('');
-function drawScene() {
-  if (st.photos) return;
-  const c = $('#scene'), w = c.width = innerWidth, H = c.height = innerHeight, g = c.getContext('2d'), n = new Date(), hr = n.getHours() + n.getMinutes() / 60;
-  const i = Math.max(0, SKY.findIndex(s => s[0] > hr) - 1), A = SKY[i], B = SKY[i + 1], k = (hr - A[0]) / (B[0] - A[0]);
-  const top = mix(A[1], B[1], k), low = mix(A[2], B[2], k), land = mix(A[3], B[3], k);
-  const s = g.createLinearGradient(0, 0, 0, H * .8); s.addColorStop(0, top); s.addColorStop(1, low); g.fillStyle = s; g.fillRect(0, 0, w, H);
-  const day = hr > 6 && hr < 20, f = day ? (hr - 6) / 14 : ((hr + 4) % 24) / 10, x = w * (.1 + .8 * f), y = H * (.62 - .5 * Math.sin(Math.PI * f));
-  if (!day || hr > 19.3) { g.fillStyle = '#fff'; for (let a = 1; a < 130; a++) { g.globalAlpha = .15 + (a * 37 % 60) / 100; g.fillRect((a * 7919) % w, (a * 6113) % (H * .55), a % 9 ? 1.5 : 2.5, a % 9 ? 1.5 : 2.5); } g.globalAlpha = 1; }
-  const r = Math.min(w, H) * .055, glow = g.createRadialGradient(x, y, r * .8, x, y, r * 7); glow.addColorStop(0, day ? 'rgba(255,240,205,.55)' : 'rgba(210,222,255,.22)'); glow.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = glow; g.fillRect(0, 0, w, H); g.fillStyle = day ? '#fff4d8' : '#e4e9f7'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
-  for (let L = 0; L < 5; L++) {
-    g.fillStyle = mix(low, land, .28 + L * .18); g.beginPath(); g.moveTo(0, H);
-    const b = H * (.56 + L * .085), a = H * (.115 - L * .012), q = 1.500 + L * .7;
-    for (let X = 0; X <= w; X += 6) { const u = X / w * 6.28; g.lineTo(X, b - a * (Math.sin(u * q + L * 2.1) * .5 + Math.sin(u * q * 2.3 + L) * .28 + Math.abs(Math.sin(u * q * 1.200 + L * 4)) * .5)); }
-    g.lineTo(w, H); g.fill();
-  }
+/* ---------- colour: changes with the hour, or stays on the one chosen ---------- */
+// name: [field, ink]
+const COLORS = { alba: ['#efb9a6', '#2b1510'], cielo: ['#b9d3e4', '#0f2433'], naranja: ['#e7743a', '#22100a'], hoja: ['#5f8f63', '#0b1a0d'], sol: ['#f0c02f', '#211a04'], noche: ['#1b2947', '#f1e7cf'] };
+const COLOR_NAMES = { auto: 'Según la hora', alba: 'Rosa', cielo: 'Azul', naranja: 'Naranja', hoja: 'Verde', sol: 'Amarillo', noche: 'Noche' };
+function paint() {
+  const H = new Date().getHours(), dark = H >= 20 || H < 6, c = COLORS[S.color] || COLORS[dark ? 'noche' : H < 9 ? 'alba' : H < 17 ? 'cielo' : 'naranja'];
+  document.body.classList.toggle('dark', dark);
+  document.body.classList.toggle('photos', st.photos > 0);
+  document.body.style.setProperty('--field', c[0]); document.body.style.setProperty('--ink', c[1]);
 }
 let photoI = -1, photoOn = 0;
 function nextPhoto() {
@@ -119,7 +109,7 @@ const waiting = {}; let seq = 0;
 const get = url => new Promise((ok, no) => { const id = 'r' + ++seq; waiting[id] = [ok, no]; N.http(id, url); setTimeout(() => { if (waiting[id]) { delete waiting[id]; no(new Error('timeout')); } }, 30000); });
 const WMO = c => c === 0 ? ['Despejado', 'sun'] : c <= 2 ? ['Algo nublado', 'part'] : c === 3 ? ['Nublado', 'cloud'] : c <= 48 ? ['Niebla', 'fog'] : c <= 57 ? ['Llovizna', 'rain'] :
   c <= 67 ? ['Lluvia', 'rain'] : c <= 77 ? ['Nieve', 'snow'] : c <= 82 ? ['Chubascos', 'rain'] : c <= 86 ? ['Nieve', 'snow'] : ['Tormenta', 'storm'];
-const wIcon = (c, day = true) => ic(WMO(c)[1] === 'sun' && !day ? 'moon' : WMO(c)[1]);
+const wIcon = (c, day = true) => { const e = ic(day ? WMO(c)[1] : { sun: 'moon', part: 'cloud' }[WMO(c)[1]] || WMO(c)[1]); e.setAttribute('class', 'wi'); return e; };
 const deg = v => Math.round(v) + '°';
 async function loadWeather() {
   if (!S.city) return;
@@ -139,8 +129,8 @@ async function loadNews() {
 }
 const fresh = () => wx && Date.now() - wx.got < 6 * 36e5;
 function renderWeather() {
-  fill($('#weather'), !S.city ? [ic('part'), h('div', null, 'Elige tu ciudad para ver el tiempo')] : !fresh() ? [ic('cloud'), h('div', null, S.city.name, h('span', null, 'Tiempo no disponible'))] :
-    [wIcon(wx.current.weather_code, wx.current.is_day), h('b', null, deg(wx.current.temperature_2m)), h('div', null, S.city.name, h('span', null, WMO(wx.current.weather_code)[0]))]);
+  fill($('#weather'), !S.city ? [h('div', null, 'Elige tu ciudad')] : !fresh() ? [h('div', null, S.city.name, h('span', null, 'Tiempo no disponible'))] :
+    [wIcon(wx.current.weather_code, wx.current.is_day), h('b', null, deg(wx.current.temperature_2m)), h('div', null, WMO(wx.current.weather_code)[0], h('span', null, S.city.name))]);
 }
 
 /* ---------- home ---------- */
@@ -166,8 +156,9 @@ function renderStack() {
   const todo = S.lists.compra.filter(x => !x.done);
   if (todo.length) out.push(h('div.card', { onclick: () => openSheet('lists') }, h('h2', null, 'Lista de la compra'), h('p', { style: 'line-height:1.45;font-size:1.1rem' }, todo.slice(0, 6).map(x => x.text).join(', ') + (todo.length > 6 ? ` y ${todo.length - 6} más` : ''))));
   const y = $('#stack').scrollTop; fill($('#stack'), out); $('#stack').scrollTop = y;
-  fill($('#dock'), [['mic', 'Hablar', listen], ['bell', 'Notificaciones', () => openSheet('notifs')], ['alarm', 'Alarmas y temporizadores', () => openSheet('alarms')], ['list', 'Listas', () => openSheet('lists')], ['apps', 'Aplicaciones', () => openSheet('apps')], ['gear', 'Controles y ajustes', () => control(true)]]
-    .map(([i, l, f]) => h('button' + (i === 'mic' ? '.mic' : ''), { 'aria-label': l, onclick: f }, ic(i), i === 'bell' && ns.length ? h('i', null, ns.length > 99 ? '99+' : ns.length) : null)));
+  if (!out.length) fill($('#stack'), h('p.quiet', null, 'Nada pendiente.'));
+  fill($('#dock'), [['mic', 'Hablar', listen], ['chat', 'Claude', openClaude], ['bell', 'Avisos', () => openSheet('notifs')], ['alarm', 'Alarmas', () => openSheet('alarms')], ['list', 'Listas', () => openSheet('lists')], ['apps', 'Apps', () => openSheet('apps')], ['gear', 'Controles', () => control(true)]]
+    .map(([i, l, f]) => h('button' + (i === 'mic' ? '.mic' : ''), { onclick: f }, ic(i), h('span', null, l), i === 'bell' && ns.length ? h('i', null, ns.length > 99 ? '99+' : ns.length) : null)));
   $('#ninfo').textContent = [soon.find(a => a.kind === 'alarm') && 'Alarma a ' + spoken(soon.find(a => a.kind === 'alarm').at), ns.length && (ns.length === 1 ? '1 notificación' : ns.length + ' notificaciones')].filter(Boolean).join('  ·  ');
 }
 const eventTime = e => e.allDay ? `${dayName(allDayStart(e))}, todo el día` : `${dayName(e.begin)}, ${clockText(e.begin)}`;
@@ -215,7 +206,7 @@ const typing = () => document.activeElement && document.activeElement.matches('i
 const TITLES = { notifs: 'Notificaciones', alarms: 'Alarmas y temporizadores', lists: 'Listas', apps: 'Aplicaciones', settings: 'Ajustes', weather: 'El tiempo', calendar: 'Agenda', setup: 'Configurar Panel' };
 let idleT;
 function openSheet(name, arg) { control(false); sheet = { name, arg }; if (name === 'notifs') { unseen = false; updateBar(); } $('#sheet').hidden = false; redraw(true); idle(); }
-function closeSheet() { sheet = null; $('#sheet').hidden = true; fill($('#sheet')); renderStack(); }
+function closeSheet() { if (testing) { N.soundTest(testing, false); testing = null; clearTimeout(testT); } sheet = null; $('#sheet').hidden = true; fill($('#sheet')); renderStack(); }
 function idle() { clearTimeout(idleT); if (sheet && !['settings', 'setup'].includes(sheet.name)) idleT = setTimeout(() => { if (typing()) idle(); else closeSheet(); }, 120000); }
 function redraw(top) {
   if (!sheet) return;
@@ -228,6 +219,12 @@ const sw = (on, label, fn) => h('button.switch', { role: 'switch', 'aria-checked
 const setRow = (t, d, ...c) => h('div.set', null, h('div.grow', null, h('b', null, t), d && h('span', null, d)), ...c);
 const chips = (opts, val, fn) => h('div.chips', { style: 'margin:0' }, opts.map(([v, l]) => h('button.chip' + (v === val ? '.on' : ''), { onclick: () => { fn(v); redraw(); } }, l)));
 
+let testing = null, testT;
+function testSound(slot) { clearTimeout(testT); const on = testing !== slot; N.soundTest(slot, on); testing = on ? slot : null; if (on) testT = setTimeout(() => { N.soundTest(slot, false); testing = null; if (sheet) redraw(); }, 15000); redraw(); }
+function pickSound(slot, file) { clearTimeout(testT); testing = null; N.soundPick(slot, file); }
+const range = (label, v, fn) => h('input', { type: 'range', min: 2, max: 100, value: v, 'aria-label': label, style: `--v:${v}%`, oninput: e => { e.target.style.setProperty('--v', e.target.value + '%'); fn(+e.target.value); } });
+const soundRows = () => [['alarm', 'Sonido de alarmas y recordatorios'], ['timer', 'Sonido de temporizadores']].map(([k, t]) => setRow(t, (st.sounds && st.sounds[k]) || 'El predeterminado de la tablet', btn(testing === k ? 'Parar' : 'Escuchar', () => testSound(k)), btn('Usar un archivo', () => pickSound(k, true)), btn('Cambiar', () => pickSound(k, false), true)))
+  .concat(setRow('Volumen de las alarmas', 'No depende del volumen de la música.', range('Volumen de las alarmas', st.alarmVolume, v => { st.alarmVolume = v; N.alarmVolume(v); })));
 let draft = { days: [], time: '07:00' }, listName = 'compra', cityHits = null;
 const VIEWS = {
   notifs(focus) {
@@ -247,11 +244,11 @@ const VIEWS = {
     const timers = alarms.filter(a => a.kind === 'timer').sort((a, b) => a.at - b.at), al = alarms.filter(a => a.kind === 'alarm').sort((a, b) => a.hour * 60 + a.min - b.hour * 60 - b.min || a.at - b.at), re = alarms.filter(a => a.kind === 'reminder').sort((a, b) => a.at - b.at);
     const time = h('input', { type: 'time', value: draft.time, 'aria-label': 'Hora de la alarma', style: 'flex:none', onchange: e => { draft.time = e.target.value; } });
     return [h('h3', null, 'Temporizadores'), h('div.chips', null, [1, 3, 5, 10, 15, 30, 60].map(m => h('button.chip', { onclick: () => addTimer(m * 60) }, m === 60 ? '1 h' : m + ' min'))),
-      timers.map(t => h('div.item.row', { style: 'padding:1rem 1.3rem' }, h('div.grow', null, h('div.big', { 'data-until': t.at }, left(t.at - Date.now())), t.label && h('span', null, t.label)), btn('Cancelar', () => N.alarmDelete(t.id)))),
+      timers.map(t => h('div.item.row', { style: 'padding:1rem 0' }, h('div.grow', null, h('div.big', { 'data-until': t.at }, left(t.at - Date.now())), t.label && h('span', null, t.label)), btn('Cancelar', () => N.alarmDelete(t.id)))),
       h('h3', null, 'Alarmas'), h('div.line', null, time, ['L', 'M', 'X', 'J', 'V', 'S', 'D'].map((l, i) => { const d = (i + 1) % 7; return h('button.chip' + (draft.days.includes(d) ? '.on' : ''), { 'aria-label': ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'][i], onclick: () => { draft.days = draft.days.includes(d) ? draft.days.filter(x => x !== d) : [...draft.days, d]; redraw(); } }, l); }),
         btn('Añadir alarma', () => { if (!time.value) return; const [H, m] = time.value.split(':').map(Number); addAlarm(H, m, draft.days); draft.days = []; }, true)),
-      al.map(a => h('div.item.row', { style: 'padding:1rem 1.3rem' }, h('div.grow', null, h('div.big', null, clockText(new Date().setHours(a.hour, a.min))), h('span', null, a.enabled === false ? 'Desactivada' : repeatText(a) || 'Suena ' + dayName(a.at))), sw(a.enabled !== false, 'Activar alarma', v => N.alarmSave(JSON.stringify({ ...a, enabled: v }))), iconBtn('x', 'Borrar alarma', () => N.alarmDelete(a.id)))),
-      re.length > 0 && h('h3', null, 'Recordatorios'), re.map(a => h('div.item.row', { style: 'padding:1rem 1.3rem' }, h('div.grow', null, h('b', null, a.label), h('span', null, `${dayName(a.at)}, ${clockText(a.at)}`)), iconBtn('x', 'Borrar recordatorio', () => N.alarmDelete(a.id))))];
+      al.map(a => h('div.item.row', { style: 'padding:1rem 0' }, h('div.grow', null, h('div.big', null, clockText(new Date().setHours(a.hour, a.min))), h('span', null, a.enabled === false ? 'Desactivada' : repeatText(a) || 'Suena ' + dayName(a.at))), sw(a.enabled !== false, 'Activar alarma', v => N.alarmSave(JSON.stringify({ ...a, enabled: v }))), iconBtn('x', 'Borrar alarma', () => N.alarmDelete(a.id)))),
+      re.length > 0 && h('h3', null, 'Recordatorios'), re.map(a => h('div.item.row', { style: 'padding:1rem 0' }, h('div.grow', null, h('b', null, a.label), h('span', null, `${dayName(a.at)}, ${clockText(a.at)}`)), iconBtn('x', 'Borrar recordatorio', () => N.alarmDelete(a.id)))), h('h3', null, 'Sonido'), soundRows()];
   },
   lists() {
     const L = S.lists[listName], ch = () => { save(); redraw(); };
@@ -279,7 +276,7 @@ const VIEWS = {
       return [hd, h('div.item', null, h('div.grow.ev', { style: '--c:' + e.color }, h('b', null, e.title), h('span', null, (e.allDay ? 'Todo el día' : `${clockText(e.begin)} a ${clockText(e.end)}`) + (e.place ? `, ${e.place}` : ''))))]; });
   },
   setup() {
-    const ok = x => x ? h('span.check', { style: 'background:var(--cyan);border-color:var(--cyan);color:#04222b' }, ic('check')) : null;
+    const ok = x => x ? h('span.check', { style: 'background:var(--text);border-color:var(--text);color:var(--panel)' }, ic('check')) : null;
     const r = (t, d, on, what) => setRow(t, d, on ? ok(true) : btn('Permitir', () => N.request(what), true));
     return [h('p', { style: 'font-size:1.2rem;line-height:1.5;margin-bottom:1rem' }, 'Da los permisos que quieras usar. Puedes cambiarlos más tarde en Ajustes.'),
       r('Notificaciones', 'Para mostrar los avisos y la música que suena. Activa «Panel» en la lista que se abre.', st.notif, 'notif'),
@@ -293,8 +290,9 @@ const VIEWS = {
       setRow('Temperatura', null, chips([['c', '°C'], ['f', '°F']], S.unit, v => { set('unit', v); loadWeather(); })), setRow('Formato de hora', null, chips([[false, '12 h'], [true, '24 h']], is24(), v => { set('h24', v); lastMin = ''; tick(); })),
       h('h3', null, 'Notificaciones'), setRow('Sonido al llegar', 'Usa el volumen de multimedia.', sw(S.chime, 'Sonido al llegar', v => { set('chime', v); if (v) chime(); })), setRow('Leer en voz alta', 'Dice quién escribe y el mensaje.', sw(S.read, 'Leer en voz alta', v => set('read', v))), setRow('Ocultar el contenido', 'En la pantalla de inicio solo se ve el nombre de la app.', sw(S.hide, 'Ocultar el contenido', v => set('hide', v))),
       S.muted.map(p => { const a = J(N.apps(), []).find(x => x.pkg === p); return setRow(a ? a.label : p, 'Silenciada', btn('Volver a avisar', () => { set('muted', S.muted.filter(x => x !== p)); redraw(); })); }),
-      h('h3', null, 'Fondo'), setRow('Tus fotos', st.photos ? `${st.photos} ${st.photos === 1 ? 'foto elegida' : 'fotos elegidas'}` : 'Sin fotos: se ve un paisaje que cambia con la hora.', st.photos > 0 && btn('Quitar', () => { N.clearPhotos(); st.photos = 0; nextPhoto(); drawScene(); redraw(); }), btn('Elegir fotos', () => N.pickPhotos(), true)), st.photos > 1 && setRow('Cambiar de foto', null, chips([[30, '30 s'], [60, '1 min'], [300, '5 min'], [1800, '30 min']], S.every, v => { set('every', v); photoTimer(); })), setRow('Titulares', 'Noticias de BBC Mundo sobre el reloj.', sw(S.news, 'Titulares', v => { set('news', v); loadNews(); })),
-      h('h3', null, 'Modo noche'), setRow('Cuándo se activa', 'Reloj rojo y tenue, sin avisos. Las alarmas suenan igual.', chips([['light', 'A oscuras'], ['time', 'Por horario'], ['off', 'Nunca']], S.night, v => { set('night', v); manualNight = null; checkNight(); })),
+      h('h3', null, 'Alarmas'), soundRows(),
+      h('h3', null, 'Aspecto'), setRow('Color del reloj', st.photos ? 'Se ve cuando quitas tus fotos.' : null, h('div.chips', { style: 'margin:0' }, Object.keys(COLOR_NAMES).map(k => h('button.chip' + (S.color === k ? '.on' : ''), { onclick: () => { set('color', k); paint(); redraw(); } }, COLORS[k] && h('span.swatch', { style: 'background:' + COLORS[k][0] }), COLOR_NAMES[k])))), setRow('Tus fotos', st.photos ? `${st.photos} ${st.photos === 1 ? 'foto elegida' : 'fotos elegidas'}` : 'Ponlas detrás del reloj.', st.photos > 0 && btn('Quitar', () => { N.clearPhotos(); st.photos = 0; nextPhoto(); paint(); redraw(); }), btn('Elegir fotos', () => N.pickPhotos(), true)), st.photos > 1 && setRow('Cambiar de foto', null, chips([[30, '30 s'], [60, '1 min'], [300, '5 min'], [1800, '30 min']], S.every, v => { set('every', v); photoTimer(); })), setRow('Titulares', 'Noticias de BBC Mundo sobre el reloj.', sw(S.news, 'Titulares', v => { set('news', v); loadNews(); })),
+      h('h3', null, 'Modo noche'), setRow('Cuándo se activa', 'Reloj rojo sobre negro, sin avisos. Las alarmas suenan igual.', chips([['light', 'A oscuras'], ['time', 'Por horario'], ['off', 'Nunca']], S.night, v => { set('night', v); manualNight = null; checkNight(); })),
       S.night === 'time' && setRow('Horario', null, ['from', 'to'].map(k => h('input', { type: 'time', value: S[k], 'aria-label': k === 'from' ? 'Desde' : 'Hasta', style: 'flex:none', onchange: e => { if (e.target.value) { set(k, e.target.value); checkNight(); } } }))),
       h('h3', null, 'Tablet'), setRow('Usar como pantalla de inicio', 'Panel se abre al encender la tablet y al pulsar Inicio. Elige «Panel» en la pantalla que se abre.', sw(st.home, 'Usar como pantalla de inicio', v => { st.home = v; N.useAsHome(v); }))];
   }
@@ -319,7 +317,7 @@ function setVol(v) { st.volume = Math.max(0, Math.min(100, v)); N.volume(st.volu
 function control(on) {
   const c = $('#control'); if (!on) { c.hidden = true; return; }
   refreshState();
-  const slide = (icon, label, v, fn) => h('label', null, ic(icon), h('input', { type: 'range', min: 2, max: 100, value: v, 'aria-label': label, style: `--v:${v}%`, oninput: e => { e.target.style.setProperty('--v', e.target.value + '%'); fn(+e.target.value); } }));
+  const slide = (icon, label, v, fn) => h('label', null, ic(icon), range(label, v, fn));
   fill(c, slide('sun', 'Brillo', S.bright, setBright), slide('vol', 'Volumen', st.volume, setVol), h('div.quick', null,
     h('button.btn' + (S.dnd ? '.on' : ''), { onclick: () => { S.dnd = !S.dnd; save(); control(true); } }, ic('dnd'), S.dnd ? 'No molestar activado' : 'No molestar'), h('button.btn', { onclick: () => { control(false); manualNight = true; checkNight(); } }, ic('moon'), 'Modo noche'),
     h('button.btn', { onclick: () => openSheet('settings') }, ic('gear'), 'Ajustes'), st.battery !== undefined && h('span.btn', { style: 'background:none' }, `Batería ${st.battery} %${st.plugged ? ', cargando' : ''}`)));
@@ -364,6 +362,7 @@ function onVoice(v) {
   else if (v.state === 'final') { const a = v.text ? run(v.text) : 'No te he oído. Toca el micrófono y prueba otra vez.'; if (a) { showVoice(v.text, a); N.speak(a); endVoice(Math.max(5000, a.length * 85)); } else endVoice(0); }
   else if (v.state === 'error') { showVoice('', v.text); endVoice(5000); }
 }
+const openClaude = () => N.openClaude() || toast('No se ha podido abrir Claude');
 const cmd = c => { const ok = N.mediaCmd(c); setTimeout(pollMedia, 400); return ok; };
 const joinY = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' y ' + a[a.length - 1];
 
@@ -401,7 +400,7 @@ function run(text) {
     case 'calc': return c.value === null ? 'No se puede dividir entre cero.' : `Son ${c.value.toLocaleString('es')}.`;
     case 'hello': return 'Hola. ¿En qué te ayudo?';
     case 'help': return 'Puedo poner temporizadores, alarmas y recordatorios, leer tus notificaciones, contarte el tiempo, la agenda y las noticias, llevar tus listas, controlar la música y abrir apps.';
-    case 'open': { const q = Commands.plain(c.app), l = J(N.apps(), []), a = l.find(x => Commands.plain(x.label) === q) || l.find(x => Commands.plain(x.label).startsWith(q)) || l.find(x => Commands.plain(x.label).includes(q)); if (!a) return `No encuentro la app ${c.app}.`; N.openApp(a.pkg); return ''; }
+    case 'open': { if (/^(claude|cloud|clod|claud)$/.test(Commands.plain(c.app))) { openClaude(); return ''; } const q = Commands.plain(c.app), l = J(N.apps(), []), a = l.find(x => Commands.plain(x.label) === q) || l.find(x => Commands.plain(x.label).startsWith(q)) || l.find(x => Commands.plain(x.label).includes(q)); if (!a) return `No encuentro la app ${c.app}.`; N.openApp(a.pkg); return ''; }
     case 'search': return N.webSearch(c.query) ? '' : 'Eso todavía no sé hacerlo.';
     default: return 'No te he entendido.';
   }
@@ -421,15 +420,15 @@ window.onNative = (type, d) => {
     case 'voice': onVoice(d); break;
     case 'http': { const w = waiting[d.id]; if (w) { delete waiting[d.id]; d.error !== undefined ? w[1](new Error(d.error)) : w[0](d.body); } break; }
     case 'lux': lux = d; checkNight(); break;
-    case 'photos': refreshState(); nextPhoto(); if (sheet) redraw(); break;
-    case 'resume': refreshState(); notifs = J(N.notifications(), []); loadEvents(); pollMedia(); onRing(st.ringing); lastMin = ''; tick(); updateBar(); if (sheet && !typing()) redraw(); break;
+    case 'sound': refreshState(); if (d) toast('Sonido guardado'); else toast('No se puede usar ese sonido. Prueba con «Usar un archivo».'); if (sheet) redraw(); break;
+    case 'photos': refreshState(); paint(); nextPhoto(); if (sheet) redraw(); break;
+    case 'resume': testing = null; refreshState(); notifs = J(N.notifications(), []); loadEvents(); pollMedia(); onRing(st.ringing); lastMin = ''; tick(); updateBar(); if (sheet && !typing()) redraw(); break;
     case 'home': closeSheet(); control(false); break;
     case 'back': if (!$('#voice').hidden) $('#voice').click(); else if (!$('#control').hidden) control(false); else if (sheet) closeSheet(); break;
   }
 };
 
 $('#weather').addEventListener('click', () => openSheet(S.city ? 'weather' : 'setup'));
-addEventListener('resize', drawScene);
 loadEvents(); renderWeather(); tick(); headline(); nextPhoto(); photoTimer(); updateBar(); N.brightness(S.bright / 100);
 loadWeather(); loadNews(); onRing(st.ringing); pollMedia();
 setInterval(tick, 1000); setInterval(pollMedia, 3000); setInterval(checkNight, 5000); setInterval(headline, 15000);

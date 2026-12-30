@@ -8,10 +8,7 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
-import android.media.AudioAttributes;
 import android.media.MediaPlayer;
-import android.media.RingtoneManager;
-import android.net.Uri;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
@@ -71,34 +68,19 @@ public class RingService extends Service {
             .setContentIntent(open).setFullScreenIntent(open, true)
             .addAction(new Notification.Action.Builder(null, "Detener", stop).build()).build();
         startForeground(7, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
-        play();
+        play(kind);
         main.removeCallbacks(timeout);
         main.postDelayed(timeout, 10 * 60000L);
         MainActivity.emit("ring", ringing);
         return START_NOT_STICKY;
     }
 
-    private void play() {
+    private void play(String kind) {
         if (player != null) return;
         wake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "panel:ring");
         wake.acquire(11 * 60000L);
-        int[] types = {RingtoneManager.TYPE_ALARM, RingtoneManager.TYPE_RINGTONE, RingtoneManager.TYPE_NOTIFICATION};
-        for (int t : types) {
-            Uri u = RingtoneManager.getActualDefaultRingtoneUri(this, t);
-            if (u == null) u = RingtoneManager.getDefaultUri(t);
-            if (u == null) continue;
-            MediaPlayer p = new MediaPlayer();
-            try {
-                p.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
-                p.setDataSource(this, u);
-                p.setLooping(true);
-                p.prepare();
-                p.start();
-                player = p;
-                return;
-            } catch (Exception e) { p.release(); Log.w("Panel", "ringtone " + u, e); }
-        }
+        Sounds.stopPreview();
+        player = Sounds.play(this, Sounds.slot(kind));
     }
 
     @Override public void onDestroy() {

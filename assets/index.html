@@ -4,10 +4,13 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; frame-src 'none'">
 <title>Panel</title><link rel="stylesheet" href="app.css"></head>
 <body>
-<div id="bg"><canvas id="scene"></canvas><div class="photo"></div><div class="photo"></div><div id="shade"></div></div>
 <main id="home">
-  <button id="weather" class="bare" data-open="weather"></button>
-  <section id="left"><div id="headline"></div><div id="clock"></div><div id="date"></div></section>
+  <section id="field">
+    <div class="photo"></div><div class="photo"></div>
+    <header><div id="date"></div><button id="weather"></button></header>
+    <div id="clock"></div>
+    <div id="headline"></div>
+  </section>
   <aside id="stack"></aside>
   <nav id="dock"></nav>
 </main>

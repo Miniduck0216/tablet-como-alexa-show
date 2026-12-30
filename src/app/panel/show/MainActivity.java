@@ -10,6 +10,7 @@ import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
+import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -28,7 +29,7 @@ import java.util.List;
 
 public class MainActivity extends Activity implements SensorEventListener {
     static final String ORIGIN = "https://panel.local/";
-    static final int REQ_PHOTOS = 11;
+    static final int REQ_PHOTOS = 11, REQ_TONE = 20, REQ_AUDIO = 30; // the last two add 1 for the timer sound
     private static volatile MainActivity live;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
@@ -50,7 +51,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         live = this;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         web = new WebView(this);
-        web.setBackgroundColor(0xFF0A1220);
+        web.setBackgroundColor(0xFF12161F);
         web.setOverScrollMode(WebView.OVER_SCROLL_NEVER);
         web.setLongClickable(true);
         web.setOnLongClickListener(v -> web.getHitTestResult().getType() != WebView.HitTestResult.EDIT_TEXT_TYPE);
@@ -90,6 +91,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     @Override protected void onPause() {
         getSystemService(SensorManager.class).unregisterListener(this);
         voice.stopListening();
+        Sounds.stopPreview();
         super.onPause();
     }
 
@@ -139,12 +141,36 @@ public class MainActivity extends Activity implements SensorEventListener {
     }
 
     @Override protected void onActivityResult(int req, int res, Intent d) {
-        if (req != REQ_PHOTOS || res != RESULT_OK || d == null) return;
+        if (res != RESULT_OK || d == null) return;
+        if (req == REQ_TONE || req == REQ_TONE + 1) {
+            Uri u = d.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI);
+            setSound(req == REQ_TONE ? "alarm" : "timer", u, false);
+            return;
+        }
+        if (req == REQ_AUDIO || req == REQ_AUDIO + 1) { setSound(req == REQ_AUDIO ? "alarm" : "timer", d.getData(), true); return; }
+        if (req != REQ_PHOTOS) return;
         List<Uri> uris = new ArrayList<>();
         if (d.getClipData() != null) for (int i = 0; i < d.getClipData().getItemCount(); i++) uris.add(d.getClipData().getItemAt(i).getUri());
         else if (d.getData() != null) uris.add(d.getData());
         Files.addPhotos(this, uris);
         emit("photos", String.valueOf(Files.photos(this).length()));
+    }
+
+    /** Null, or the "default" entry of the picker, means the tablet's own alarm sound. */
+    private void setSound(String slot, Uri u, boolean fromFile) {
+        new Thread(() -> {
+            boolean ok = true;
+            if (u == null || RingtoneManager.isDefault(u)) { if (!fromFile) Sounds.reset(this, slot); }
+            else {
+                String name;
+                if (fromFile) name = Sounds.fileName(this, u);
+                else {
+                    try { name = RingtoneManager.getRingtone(this, u).getTitle(this); } catch (RuntimeException e) { name = ""; }
+                }
+                ok = Sounds.choose(this, slot, u, name);
+            }
+            emit("sound", String.valueOf(ok));
+        }).start();
     }
 
     @Override public void onSensorChanged(SensorEvent e) {

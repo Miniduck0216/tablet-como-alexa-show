@@ -12,6 +12,7 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.database.Cursor;
 import android.media.AudioManager;
+import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.BatteryManager;
 import android.os.Build;
@@ -60,6 +61,8 @@ final class Bridge {
             o.put("plugged", b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0);
         }
         o.put("volume", Math.round(100f * am.getStreamVolume(AudioManager.STREAM_MUSIC) / am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)));
+        o.put("alarmVolume", Math.round(100f * am.getStreamVolume(AudioManager.STREAM_ALARM) / am.getStreamMaxVolume(AudioManager.STREAM_ALARM)));
+        o.put("sounds", Sounds.names(a));
         o.put("ringing", RingService.ringing);
         return o.toString();
     }
@@ -119,6 +122,37 @@ final class Bridge {
     @JavascriptInterface public void volume(int pct) {
         AudioManager am = a.getSystemService(AudioManager.class);
         am.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(am.getStreamMaxVolume(AudioManager.STREAM_MUSIC) * Math.max(0, Math.min(100, pct)) / 100f), 0);
+    }
+
+    // Alarm sounds. Slot is "alarm" or "timer".
+    @JavascriptInterface public void alarmVolume(int pct) {
+        AudioManager am = a.getSystemService(AudioManager.class);
+        int max = am.getStreamMaxVolume(AudioManager.STREAM_ALARM);
+        am.setStreamVolume(AudioManager.STREAM_ALARM, Math.max(1, Math.min(max, Math.round(max * pct / 100f))), 0);
+    }
+    @JavascriptInterface public void soundPick(String slot, boolean fromFile) {
+        int extra = "timer".equals(slot) ? 1 : 0;
+        Intent i = fromFile
+            ? new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("audio/*").addCategory(Intent.CATEGORY_OPENABLE)
+            : new Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, extra == 1 ? "Sonido de los temporizadores" : "Sonido de las alarmas")
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM));
+        a.runOnUiThread(() -> {
+            Sounds.stopPreview();
+            try { a.startActivityForResult(i, (fromFile ? MainActivity.REQ_AUDIO : MainActivity.REQ_TONE) + extra); }
+            catch (ActivityNotFoundException e) { MainActivity.emit("sound", "false"); }
+        });
+    }
+    @JavascriptInterface public void soundTest(String slot, boolean on) { if (on) Sounds.preview(a, Sounds.slot(slot)); else Sounds.stopPreview(); }
+
+    /** Opens the Claude app, or its page in Play Store, or the website. */
+    @JavascriptInterface public boolean openClaude() {
+        return openApp("com.anthropic.claude")
+            || start(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.anthropic.claude")))
+            || start(new Intent(Intent.ACTION_VIEW, Uri.parse("https://claude.ai")));
     }
 
     // Voice
