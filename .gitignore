@@ -1,0 +1,11 @@
+# Firma de la app: nunca se sube
+*.keystore
+*.jks
+keystore.pass
+.env*
+# Resultado de compilar
+out/
+*.apk
+*.idsig
+*.zip
+node_modules/
