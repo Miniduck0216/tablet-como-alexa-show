@@ -51,7 +51,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         live = this;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         web = new WebView(this);
-        web.setBackgroundColor(0xFF12161F);
+        web.setBackgroundColor(0xFF05070F);
         web.setOverScrollMode(WebView.OVER_SCROLL_NEVER);
         web.setLongClickable(true);
         web.setOnLongClickListener(v -> web.getHitTestResult().getType() != WebView.HitTestResult.EDIT_TEXT_TYPE);

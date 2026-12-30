@@ -105,6 +105,10 @@ final class Bridge {
     // Music
     @JavascriptInterface public String media() { return String.valueOf(Media.now(a)); }
     @JavascriptInterface public boolean mediaCmd(String c) { return Media.command(a, c); }
+    @JavascriptInterface public boolean mediaSeek(double ms) { return Media.seek(a, (long) ms); }
+    @JavascriptInterface public boolean mediaAction(String id) { return Media.action(a, id); }
+    @JavascriptInterface public boolean mediaQueue(String id) { return Media.queue(a, Long.parseLong(id)); }
+    @JavascriptInterface public boolean mediaFind(String q) { return Media.find(a, q); }
     @JavascriptInterface public boolean playSearch(String q) {
         return start(new Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
             .putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*").putExtra(SearchManager.QUERY, q));
@@ -153,6 +157,10 @@ final class Bridge {
         return openApp("com.anthropic.claude")
             || start(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.anthropic.claude")))
             || start(new Intent(Intent.ACTION_VIEW, Uri.parse("https://claude.ai")));
+    }
+
+    @JavascriptInterface public boolean openUrl(String url) {
+        return url.startsWith("https://") && start(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
     }
 
     // Voice
@@ -215,6 +223,7 @@ final class Bridge {
                 HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
                 h.setConnectTimeout(12000);
                 h.setReadTimeout(12000);
+                h.setRequestProperty("User-Agent", Files.AGENT);
                 try (InputStream in = h.getInputStream()) {
                     ByteArrayOutputStream buf = new ByteArrayOutputStream();
                     byte[] b = new byte[16384];

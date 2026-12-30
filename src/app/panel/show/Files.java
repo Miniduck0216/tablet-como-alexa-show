@@ -18,12 +18,15 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 /** Everything the page can load: bundled assets, app icons, chosen photos, sender pictures and album art. */
 final class Files {
+    static final String AGENT = "PanelTablet/1.2";
     private Files() {}
 
     static WebResourceResponse serve(Context c, Uri u) {
@@ -34,6 +37,8 @@ final class Files {
                 switch (p.get(0)) {
                     case "icon": return png(draw(c.getPackageManager().getApplicationIcon(p.get(1)), 144));
                     case "photo": return photo(c, Integer.parseInt(p.get(1)));
+                    case "web": return web(p.get(1));
+                    case "act": { Drawable d = Media.actionIcon(c, Integer.parseInt(p.get(1))); return d == null ? empty() : png(draw(d, 96)); }
                     case "large": return large(c, p.get(1));
                     case "art": { Bitmap b = Media.art(c); return b == null ? empty() : jpeg(b); }
                     default: return empty();
@@ -42,6 +47,26 @@ final class Files {
             String name = p.isEmpty() ? "index.html" : p.get(0);
             return ok(type(name), c.getAssets().open(name));
         } catch (Exception e) { Log.w("Panel", "serve " + u.getPath() + " " + e); return empty(); }
+    }
+
+    /** Pictures for headlines and the photo of the day: only from these sites. */
+    private static WebResourceResponse web(String url) throws IOException {
+        if (!url.startsWith("https://ichef.bbci.co.uk/") && !url.startsWith("https://upload.wikimedia.org/") && !url.startsWith("https://thumb.wikimedia.org/")) return empty();
+        HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
+        h.setConnectTimeout(12000);
+        h.setReadTimeout(20000);
+        h.setRequestProperty("User-Agent", AGENT);
+        try (InputStream in = h.getInputStream()) {
+            String type = h.getContentType();
+            if (type == null || !type.startsWith("image/")) return empty();
+            ByteArrayOutputStream o = new ByteArrayOutputStream();
+            byte[] b = new byte[32768];
+            for (int n; (n = in.read(b)) > 0; ) {
+                if (o.size() + n > 12000000) return empty();
+                o.write(b, 0, n);
+            }
+            return ok(type, new ByteArrayInputStream(o.toByteArray()));
+        } finally { h.disconnect(); }
     }
 
     private static String type(String n) {
